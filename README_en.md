@@ -267,7 +267,7 @@ docker compose pull && docker compose up -d
 git pull && docker compose up -d --build
 ```
 
-> **Note:** WeChat uses its official update URLs. QQ detection tries the latest official packages first, then the previously successful URLs and backup versions if downloads fail, and records the URLs actually used. CI builds use the URLs and SHA256 hashes in `versions/upstream.env` to verify packages.
+> **Note:** WeChat uses its official update URLs. QQ detection tries the latest official packages first, then the previously successful URLs and backup packages. It can use a mirror copy of the pinned backup after verifying its SHA256 hash. If the QQ check fails, it keeps the tracked QQ packages for both architectures and continues processing WeChat updates. CI builds verify packages against the URLs and SHA256 hashes in `versions/upstream.env`.
 
 For maintainers, the current automation flow is:
 

@@ -15,6 +15,8 @@ DEFAULT_WECHAT_AMD64_URL="https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatL
 DEFAULT_WECHAT_ARM64_URL="https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_arm64.deb"
 DEFAULT_QQ_AMD64_URL="https://qqdl.gtimg.cn/qqfile/QQNT/9.9.33/release/c97651b2/QQ_3.2.32_260730_amd64_01.deb"
 DEFAULT_QQ_ARM64_URL="https://qqdl.gtimg.cn/qqfile/QQNT/9.9.33/release/c97651b2/QQ_3.2.32_260730_arm64_01.deb"
+# Same pinned QQ release used by the Dockerfile.
+QQ_MIRROR="https://github.com/Rodert/qq-versions/releases/download/qq-packages-20260730-8b1562d3"
 
 cleanup() {
   rm -rf "$TMP_DIR"
@@ -41,14 +43,6 @@ if [[ "$ENV_WECHAT_ARM64_URL" != "__UNSET__" ]]; then
   WECHAT_ARM64_URL="$ENV_WECHAT_ARM64_URL"
 fi
 
-if [[ "$ENV_QQ_AMD64_URL" != "__UNSET__" ]]; then
-  QQ_AMD64_URL="$ENV_QQ_AMD64_URL"
-fi
-
-if [[ "$ENV_QQ_ARM64_URL" != "__UNSET__" ]]; then
-  QQ_ARM64_URL="$ENV_QQ_ARM64_URL"
-fi
-
 # Dynamically fetch latest QQ URLs from official CDN config if unset
 fetch_qq_urls() {
   if [[ "$ENV_QQ_AMD64_URL" != "__UNSET__" && "$ENV_QQ_ARM64_URL" != "__UNSET__" ]]; then
@@ -73,12 +67,8 @@ fetch_qq_urls() {
   fi
 }
 
-fetch_qq_urls
-
 WECHAT_AMD64_URL="${WECHAT_AMD64_URL:-$DEFAULT_WECHAT_AMD64_URL}"
 WECHAT_ARM64_URL="${WECHAT_ARM64_URL:-$DEFAULT_WECHAT_ARM64_URL}"
-QQ_AMD64_URL="${QQ_AMD64_URL:-$DEFAULT_QQ_AMD64_URL}"
-QQ_ARM64_URL="${QQ_ARM64_URL:-$DEFAULT_QQ_ARM64_URL}"
 
 download_package() {
   local source_path="$1"
@@ -130,7 +120,6 @@ download_package() {
     return 0
   done
 
-  echo "::error::Failed to download a valid package from all configured URLs for ${source_path}." >&2
   return 1
 }
 
@@ -146,15 +135,32 @@ read_metadata() {
   local current_version="${!version_var:-}"
   local current_sha="${!sha_var:-}"
   local previous_url_var="PREVIOUS_${url_var}"
+  local default_url_var="DEFAULT_${url_var}"
   local current_url="${!previous_url_var:-}"
   local detected_version
   local detected_sha
 
   echo "Checking ${package_name} ${arch} from ${source_path}"
-  download_package "$source_path" "$package_path" "$@"
+  if ! download_package "$source_path" "$package_path" "$@"; then
+    if [[ "$package_name" != "QQ" ]]; then
+      echo "::error::Failed to download a valid package from all configured URLs for ${source_path}." >&2
+      return 1
+    fi
+    if [[ "$current_url" != "${!default_url_var}" || -z "$current_sha" ]]; then
+      return 1
+    fi
+    download_package "$QQ_MIRROR/${current_url##*/}" "$package_path" || return 1
+    if ! printf '%s  %s\n' "$current_sha" "$package_path" | sha256sum --check --status; then
+      echo "::warning::QQ ${arch} mirror package failed SHA-256 verification." >&2
+      return 1
+    fi
+    echo "::warning::Using the verified QQ ${arch} mirror package for ${current_url}." >&2
+    DOWNLOADED_URL="$current_url"
+  fi
 
-  detected_version="$(dpkg-deb -f "$package_path" Version)"
-  detected_sha="$(sha256sum "$package_path" | awk '{print $1}')"
+  detected_version="$(dpkg-deb -f "$package_path" Version)" || return 1
+  [[ -n "$detected_version" ]] || return 1
+  detected_sha="$(sha256sum "$package_path" | awk '{print $1}')" || return 1
 
   printf -v "$version_var" '%s' "$detected_version"
   printf -v "$sha_var" '%s' "$detected_sha"
@@ -165,15 +171,56 @@ read_metadata() {
   fi
 }
 
+# Stage both QQ results so a failed download cannot partially update the pair.
+check_qq_packages() (
+  CHANGE_DETECTED="false"
+  if [[ "$ENV_QQ_AMD64_URL" != "__UNSET__" ]]; then
+    QQ_AMD64_URL="$ENV_QQ_AMD64_URL"
+  fi
+  if [[ "$ENV_QQ_ARM64_URL" != "__UNSET__" ]]; then
+    QQ_ARM64_URL="$ENV_QQ_ARM64_URL"
+  fi
+  fetch_qq_urls
+  local amd64_url="${QQ_AMD64_URL:-$DEFAULT_QQ_AMD64_URL}"
+  local arm64_url="${QQ_ARM64_URL:-$DEFAULT_QQ_ARM64_URL}"
+
+  read_metadata "QQ" "AMD64" "$amd64_url" "$PREVIOUS_QQ_AMD64_URL" "$DEFAULT_QQ_AMD64_URL" || return 1
+  read_metadata "QQ" "ARM64" "$arm64_url" "$PREVIOUS_QQ_ARM64_URL" "$DEFAULT_QQ_ARM64_URL" || return 1
+  if [[ "$QQ_AMD64_VERSION" != "$QQ_ARM64_VERSION" &&
+    ( "$QQ_AMD64_URL" != "$amd64_url" || "$QQ_ARM64_URL" != "$arm64_url" ) ]]; then
+    echo "::warning::QQ fallback would leave the architectures on different versions." >&2
+    return 1
+  fi
+
+  QQ_CHANGED="$CHANGE_DETECTED"
+  declare -p QQ_AMD64_URL QQ_ARM64_URL QQ_AMD64_VERSION QQ_ARM64_VERSION \
+    QQ_AMD64_SHA256 QQ_ARM64_SHA256 QQ_CHANGED > "$TMP_DIR/qq-state"
+)
+
 read_metadata "WECHAT" "AMD64" "$WECHAT_AMD64_URL" "$PREVIOUS_WECHAT_AMD64_URL" "$DEFAULT_WECHAT_AMD64_URL"
 read_metadata "WECHAT" "ARM64" "$WECHAT_ARM64_URL" "$PREVIOUS_WECHAT_ARM64_URL" "$DEFAULT_WECHAT_ARM64_URL"
-read_metadata "QQ" "AMD64" "$QQ_AMD64_URL" "$PREVIOUS_QQ_AMD64_URL" "$DEFAULT_QQ_AMD64_URL"
-read_metadata "QQ" "ARM64" "$QQ_ARM64_URL" "$PREVIOUS_QQ_ARM64_URL" "$DEFAULT_QQ_ARM64_URL"
 
 CHECKED_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 if [[ "$CHANGE_DETECTED" == "true" || ! -f "$STATE_FILE" ]]; then
   WECHAT_LAST_CHECKED_AT="$CHECKED_AT"
-  QQ_LAST_CHECKED_AT="$CHECKED_AT"
+fi
+
+QQ_CHECK_STATUS="Completed"
+if check_qq_packages; then
+  # shellcheck disable=SC1091
+  source "$TMP_DIR/qq-state"
+  if [[ "$QQ_CHANGED" == "true" || ! -f "$STATE_FILE" ]]; then
+    QQ_LAST_CHECKED_AT="$CHECKED_AT"
+    CHANGE_DETECTED="true"
+  fi
+elif [[ -n "$PREVIOUS_QQ_AMD64_URL" && -n "$PREVIOUS_QQ_ARM64_URL" &&
+  -n "${QQ_AMD64_VERSION:-}" && -n "${QQ_ARM64_VERSION:-}" &&
+  -n "${QQ_AMD64_SHA256:-}" && -n "${QQ_ARM64_SHA256:-}" ]]; then
+  QQ_CHECK_STATUS="Failed (kept the tracked packages)"
+  echo "::warning::QQ package check failed; keeping both tracked QQ packages." >&2
+else
+  echo "::error::QQ package check failed and no complete QQ package state is available." >&2
+  exit 1
 fi
 
 NEW_STATE_FILE="$TMP_DIR/upstream.env"
@@ -232,6 +279,7 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     echo "- Changed: \`$CHANGE_DETECTED\`"
     echo "- WeChat amd64: \`${WECHAT_AMD64_VERSION:-}\`"
     echo "- WeChat arm64: \`${WECHAT_ARM64_VERSION:-}\`"
+    echo "- QQ check: $QQ_CHECK_STATUS"
     echo "- QQ amd64: \`${QQ_AMD64_VERSION:-}\`"
     echo "- QQ arm64: \`${QQ_ARM64_VERSION:-}\`"
     echo "- State file: \`$STATE_FILE\`"

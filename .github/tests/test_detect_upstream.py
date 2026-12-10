@@ -14,6 +14,7 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 SCRIPT = REPOSITORY / ".github/scripts/detect-upstream.sh"
 QQ_CONFIG = "https://cdn-go.cn/qq-web/im.qq.com_new/latest/rainbow/linuxConfig.js"
 QQ_BACKUP = "https://qqdl.gtimg.cn/qqfile/QQNT/9.9.33/release/c97651b2/QQ_3.2.32_260730_{}_01.deb"
+QQ_MIRROR = "https://github.com/Rodert/qq-versions/releases/download/qq-packages-20260730-8b1562d3/QQ_3.2.32_260730_{}_01.deb"
 ARCHES = ("amd64", "arm64")
 
 
@@ -195,17 +196,58 @@ else:
         for arch in ARCHES:
             self.assert_qq_package(arch, self.latest_urls[arch], "3.2.32-51802")
 
-    def test_failed_downloads_do_not_overwrite_state(self):
-        self.configure_latest("3.2.34-60000", failure=28)
+    def test_failed_qq_arm64_check_preserves_qq_and_updates_wechat(self):
+        self.rules[self.latest_urls["arm64"]] = {"code": 22}
+        self.rules[self.state["QQ_ARM64_URL"]] = {"code": 22}
+        self.rules[QQ_BACKUP.format("arm64")] = {"code": 22}
         for arch in ARCHES:
-            self.rules[self.state[f"QQ_{arch.upper()}_URL"]] = {"code": 28}
-            self.rules[QQ_BACKUP.format(arch)] = {"code": 28}
+            self.state[f"WECHAT_{arch.upper()}_VERSION"] = "4.1.13.22"
+        self.write_state()
+        self.run_detection()
+        self.assert_success(changed=True)
+        state = self.read_state()
+        for key, value in self.state.items():
+            if key.startswith("QQ_"):
+                self.assertEqual(state[key], value)
+        for arch in ARCHES:
+            self.assertEqual(state[f"WECHAT_{arch.upper()}_VERSION"], "4.1.13.23")
+        self.assertIn("QQ check: Failed", (self.directory / "summary").read_text())
+
+        self.rules[self.state["QQ_ARM64_URL"]] = {"path": str(self.packages["qq", "3.2.32-51802", "arm64"])}
+        self.run_detection()
+        self.assert_success(changed=False)
+        self.assertIn("QQ fallback would leave the architectures on different versions", self.result.stderr)
+        self.assertEqual(self.read_state(), state)
+
+    def test_qq_mirror_must_match_tracked_package(self):
+        self.configure_latest("3.2.34-60000", failure=22)
+        for arch in ARCHES:
+            self.state[f"QQ_{arch.upper()}_URL"] = QQ_BACKUP.format(arch)
+            self.rules[QQ_BACKUP.format(arch)] = {"code": 22}
+            self.rules[QQ_MIRROR.format(arch)] = {"path": str(self.packages["qq", "3.2.32-51802", arch])}
+        self.write_state()
         before = self.state_path.read_bytes()
         self.run_detection()
-        self.assertNotEqual(self.result.returncode, 0)
+        self.assert_success(changed=False)
+        self.assertIn("Using the verified QQ ARM64 mirror package", self.result.stderr)
         self.assertEqual(self.state_path.read_bytes(), before)
+
+        self.rules[QQ_MIRROR.format("arm64")] = {"path": str(self.packages["qq", "3.2.34-60000", "arm64"])}
+        self.run_detection()
+        self.assert_success(changed=False)
+        self.assertIn("mirror package failed SHA-256 verification", self.result.stderr)
+        self.assertEqual(self.state_path.read_bytes(), before)
+
+    def test_qq_failure_without_complete_tracked_state_fails(self):
+        self.state_path.unlink()
+        self.configure_latest("3.2.34-60000", failure=22)
+        self.rules[QQ_BACKUP.format("amd64")] = {"code": 22}
+        wechat_urls = {key: value for key, value in self.state.items() if key.startswith("WECHAT_") and key.endswith("_URL")}
+        self.run_detection(wechat_urls)
+        self.assertNotEqual(self.result.returncode, 0)
+        self.assertFalse(self.state_path.exists())
         self.assertEqual(self.output_path.read_text(), "")
-        self.assertIn("::error::Failed to download a valid package", self.result.stderr)
+        self.assertIn("no complete QQ package state is available", self.result.stderr)
 
     def test_invalid_package_falls_back_to_valid_package(self):
         invalid = self.directory / "invalid.deb"

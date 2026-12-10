@@ -264,7 +264,7 @@ docker compose pull && docker compose up -d
 git pull && docker compose up -d --build
 ```
 
-> **注意：** 微信使用官方更新地址；QQ 自动检测优先尝试官方最新版，下载失败时依次回退到上次成功的地址和备用版本，并记录实际使用的地址。CI 构建使用 `versions/upstream.env` 中的地址和 SHA256 校验安装包。
+> **注意：** 微信使用官方更新地址。QQ 自动检测优先尝试官方最新版，再尝试上次成功的地址和备用版本。内置备用包可通过 SHA256 校验后使用镜像副本。QQ 检测失败时，保留已记录的两个架构的 QQ 包，并继续处理微信更新。CI 构建使用 `versions/upstream.env` 中的地址和 SHA256 校验安装包。
 
 对于仓库维护者，当前自动化流程如下：
 
