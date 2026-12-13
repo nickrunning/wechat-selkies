@@ -180,6 +180,8 @@ curl -kfsS -u abc https://localhost:3001/api/pelorus/desktop
 
 `/pelorus/` 是可选的网页助手。只有想直接在这个页面给助手下指令时，才需要在页面中配置模型。
 
+如需不经浏览器在宿主机与微信之间传文件，可使用 `tools/` 下的脚本。容器位于 Docker NAT 之后时如何从手机迁移聊天记录，也在同一文档中。见[宿主机文件传输与聊天记录迁移](docs/host-file-transfer.md#中文说明)。
+
 ### 配置说明
 
 #### Docker Hub 推送配置
