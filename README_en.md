@@ -178,6 +178,8 @@ curl -kfsS -u abc https://localhost:3001/api/pelorus/desktop
 
 The optional `/pelorus/` page lets you give instructions to a built-in assistant. Configure a model there if you want to use that assistant.
 
+To send files from the Docker host into a chat, or copy received files to the host without the browser, use the scripts in `tools/`. That guide also covers migrating chat history from your phone when the container is behind Docker NAT. See [Host file transfer and chat migration](docs/host-file-transfer.md).
+
 ### Configuration
 
 #### Docker Hub Push Configuration

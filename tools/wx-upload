@@ -1,0 +1,90 @@
+#!/bin/bash
+# wx-upload [--to "CHAT NAME"] [--send] FILE...
+#
+# Send files from the Docker host into the WeChat chat that is currently open
+# in the wechat-selkies container.
+#
+#   --to NAME  refuse unless the open chat's title starts with NAME (recommended)
+#   --send     press Send; without it the files are only staged in the input box
+#
+# Files are copied to <config>/Desktop/outbox on the host (= /config/Desktop/outbox
+# in the container) and attached through WeChat's own 发送文件 dialog.
+#
+# Settings (environment variables):
+#   WX_DIR        directory holding docker-compose.yml, .env and config/   (default: .)
+#   WX_CONFIG     host path mounted at /config                             (default: $WX_DIR/config)
+#   WX_URL        desktop URL                                              (default: https://127.0.0.1:3001)
+#   WX_USER       web login user                                           (default: CUSTOM_USER from .env, else abc)
+#   WX_PASSWORD   web login password                                       (default: PASSWORD from .env)
+#   WX_CONTAINER  container name                                           (default: wechat-selkies)
+set -euo pipefail
+
+WX_DIR="${WX_DIR:-.}"
+WX_CONFIG="${WX_CONFIG:-$WX_DIR/config}"
+WX_URL="${WX_URL:-https://127.0.0.1:3001}"
+WX_CONTAINER="${WX_CONTAINER:-wechat-selkies}"
+envval() { [ -f "$WX_DIR/.env" ] && sed -n "s/^$1=//p" "$WX_DIR/.env" | tail -1 || true; }
+WX_USER="${WX_USER:-$(envval CUSTOM_USER)}"; WX_USER="${WX_USER:-abc}"
+WX_PASSWORD="${WX_PASSWORD:-$(envval PASSWORD)}"
+[ -n "$WX_PASSWORD" ] || { echo "set WX_PASSWORD or PASSWORD in $WX_DIR/.env" >&2; exit 1; }
+API="$WX_URL/api/pelorus"
+OUT="$WX_CONFIG/Desktop/outbox"; mkdir -p "$OUT"
+
+# X display and user that WeChat runs as inside the container
+XUSER="$(docker exec "$WX_CONTAINER" sh -c 'ps -o user= -C wechat | head -1')"
+XDISP=":$(docker exec "$WX_CONTAINER" sh -c 'ls /tmp/.X11-unix | sed -n "s/^X//p" | head -1')"
+X() { docker exec -u "$XUSER" -e DISPLAY="$XDISP" "$WX_CONTAINER" xdotool "$@"; }
+api() { curl -ksf -u "$WX_USER:$WX_PASSWORD" "$API/$1"; }
+
+to=""; send=0; files=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --to) to="$2"; shift 2 ;;
+    --send) send=1; shift ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+    *) [ -f "$1" ] || { echo "not a file: $1" >&2; exit 1; }; files+=("$1"); shift ;;
+  esac
+done
+[ ${#files[@]} -gt 0 ] || { echo "usage: wx-upload [--to NAME] [--send] FILE..." >&2; exit 1; }
+
+# Find the main WeChat window, the open chat's title, and the 发送文件 button in screen pixels.
+read -r WIN SCALE < <(api desktop | python3 -c '
+import json,sys
+ws=[w for w in json.load(sys.stdin)["windows"] if w["app_id"]=="wechat" and w["title"]=="WeChat"]
+if not ws: sys.exit("WeChat main window not found: is WeChat logged in?")
+print(ws[0]["id"], ws[0]["scale"])')
+read -r BX BY TITLE < <(api "window/$WIN/tree" | python3 -c '
+import json,sys
+scale=float(sys.argv[1]); d=json.load(sys.stdin); r=d["rect"]; found={}
+def walk(n):
+  if isinstance(n,dict):
+    if n.get("name")=="发送文件" and n.get("bounds") and "btn" not in found: found["btn"]=n["bounds"]
+    if "title" not in found and n.get("role")=="label" and n.get("name") and n.get("children"): found["title"]=n["name"]
+    for v in n.values(): walk(v)
+  elif isinstance(n,list):
+    for v in n: walk(v)
+walk(d)
+if "btn" not in found: sys.exit("no 发送文件 button: open a chat first")
+b=found["btn"]
+print(r["x"]+int((b["x"]+b["w"]/2)*scale), r["y"]+int((b["y"]+b["h"]/2)*scale), found.get("title","?"))' "$SCALE")
+echo "open chat: $TITLE"
+if [ -n "$to" ] && [[ "$TITLE" != "$to"* ]]; then echo "open chat is not '$to'; aborting" >&2; exit 2; fi
+
+for f in "${files[@]}"; do
+  name="$(basename "$f")"
+  [ "$(cd "$(dirname "$f")" && pwd)" = "$(cd "$OUT" && pwd)" ] || cp -f "$f" "$OUT/$name"
+  X mousemove "$BX" "$BY" click 1
+  for _ in $(seq 1 20); do X search --onlyvisible --name '^选择文件$' >/dev/null 2>&1 && break; sleep 0.25; done
+  sleep 0.3
+  X key ctrl+a
+  X type --delay 15 "/config/Desktop/outbox/$name"
+  X key Return
+  sleep 1
+  echo "attached: $name"
+done
+
+if [ $send = 1 ]; then
+  sleep 0.5; X key Return; echo "sent to: $TITLE"
+else
+  echo "staged in the input box; press 发送 in WeChat, or rerun with --send"
+fi

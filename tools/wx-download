@@ -1,0 +1,30 @@
+#!/bin/bash
+# wx-download [DEST] [MINUTES]
+#
+# Copy files WeChat has received to the Docker host. Also picks up anything saved
+# (e.g. via 另存为) to /config/Desktop/inbox inside the container.
+#
+#   DEST     destination directory            (default: ~/Downloads/WeChat)
+#   MINUTES  only files changed in the last N minutes (default: all)
+#
+# Files already in DEST with identical content are skipped. Images are stored by
+# WeChat as encrypted .dat files and are skipped; save them to Desktop/inbox instead.
+#
+# Settings: WX_DIR (default .), WX_CONFIG (default $WX_DIR/config), the host path mounted at /config.
+set -euo pipefail
+
+WX_DIR="${WX_DIR:-.}"
+WX_CONFIG="${WX_CONFIG:-$WX_DIR/config}"
+case "${1:-}" in -h|--help) sed -n '2,14p' "$0"; exit 0 ;; esac
+DEST="${1:-$HOME/Downloads/WeChat}"; MIN="${2:-}"
+[ -d "$WX_CONFIG/xwechat_files" ] || { echo "no WeChat data in $WX_CONFIG (set WX_DIR or WX_CONFIG)" >&2; exit 1; }
+mkdir -p "$DEST" "$WX_CONFIG/Desktop/inbox"
+age=(); [ -n "$MIN" ] && age=(-mmin "-$MIN")
+
+n=0
+while IFS= read -r -d '' f; do
+  b="$(basename "$f")"
+  if [ ! -e "$DEST/$b" ] || ! cmp -s "$f" "$DEST/$b"; then cp -p "$f" "$DEST/$b"; echo "$DEST/$b"; n=$((n+1)); fi
+done < <(find "$WX_CONFIG"/xwechat_files/*/msg/file "$WX_CONFIG"/xwechat_files/*/msg/video "$WX_CONFIG/Desktop/inbox" \
+          -type f ! -name '*.dat' ! -name '.*' ${age[@]+"${age[@]}"} -print0 2>/dev/null)
+echo "$n new file(s) in $DEST"
