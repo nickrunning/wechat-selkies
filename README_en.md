@@ -36,6 +36,7 @@ Before upgrading an older deployment to the new `latest`, back up `/config` and 
 - 🤖 **Auto Start**: Configurable auto-start for WeChat and QQ clients (optional)
 - 📋 **Desktop Shortcut Integration**: Automatically adds `.desktop` shortcuts from `~/Desktop/` to the right-click menu. Select **Reload Menu** to refresh it manually.
 - 📂 **File Manager**: Built-in PCManFM lightweight file manager, accessible from the right-click menu for easy file management inside the container
+- [Experimental desktop clients](clients/README.md#english) for macOS and Windows use an optional bridge. The default browser deployment is unchanged.
 
 ## Screenshots
 ![WeChat Screenshot](./docs/images/wechat-selkies-1.jpg)

@@ -1,0 +1,21 @@
+name: wechat-desktop
+services:
+  desktop:
+    image: ghcr.io/nickrunning/wechat-selkies:minimal
+    entrypoint: ["/bin/bash", "/opt/desktop/start.sh"]
+    shm_size: 1gb
+    environment:
+      CUSTOM_USER: ${CUSTOM_USER:-abc}
+      PASSWORD: ${PASSWORD:?Set the desktop password before starting Compose}
+      PUID: "911"
+      PGID: "911"
+      ENABLE_WECHAT_AUTO_LOGIN: "false"
+    ports:
+      - "${DESKTOP_BIND:-127.0.0.1}:19301:19301"
+    volumes:
+      - ./scripts:/opt/desktop:ro
+      - data:/config
+      - identity:/state
+volumes:
+  data:
+  identity:

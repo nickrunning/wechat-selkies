@@ -2,3 +2,5 @@ config/
 .git/
 .env
 **/__pycache__/
+
+clients/

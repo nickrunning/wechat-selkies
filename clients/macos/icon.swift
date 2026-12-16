@@ -1,0 +1,16 @@
+import Cocoa
+let icon = NSImage(size:NSMakeSize(1024,1024))
+icon.lockFocus()
+let tile = NSBezierPath(roundedRect:NSMakeRect(96,96,832,832),xRadius:184,yRadius:184)
+NSGradient(starting:NSColor(srgbRed:0.05,green:0.84,blue:0.52,alpha:1),ending:NSColor(srgbRed:0,green:0.53,blue:0.39,alpha:1))!.draw(in:tile,angle:-80)
+NSColor.white.setFill()
+NSBezierPath(roundedRect:NSMakeRect(222,327,580,426),xRadius:144,yRadius:144).fill()
+let tail = NSBezierPath()
+tail.move(to:NSMakePoint(350,370))
+tail.line(to:NSMakePoint(326,235))
+tail.line(to:NSMakePoint(518,366))
+tail.fill()
+NSColor(srgbRed:0,green:0.66,blue:0.43,alpha:1).setFill()
+for x in [386,512,638] { NSBezierPath(ovalIn:NSMakeRect(CGFloat(x-35),505,70,70)).fill() }
+icon.unlockFocus()
+try NSBitmapImageRep(data:icon.tiffRepresentation!)!.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:CommandLine.arguments[1]))
