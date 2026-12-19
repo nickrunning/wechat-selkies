@@ -205,6 +205,7 @@ To use additional `.env` variables with the quick-start example, add their entri
 | `PASSWORD` | - | Desktop and API password |
 | `AUTO_START_WECHAT` | `true` | Whether to automatically start the WeChat client |
 | `AUTO_START_QQ` | `false` | Whether to automatically start the QQ client |
+| `SELKIES_ATSPI_CARET` | `false` | Make the host input method's candidate window follow the remote caret. Starts QQ with `--force-renderer-accessibility` (without it QQ reports no caret; this adds some CPU load) and runs the `caret-relay` helper, which re-announces caret moves from descendants of QQ's chat input; remove it once [selkies#797](https://github.com/selkies-project/selkies/issues/797) is fixed |
 | `ENABLE_WECHAT_NIGHTLY_RESTART` | `false` | Whether to enable nightly auto-stop and auto-restart for WeChat |
 | `WECHAT_NIGHTLY_STOP_TIME` | `23:30` | Daily scheduled stop time for WeChat (HH:MM format) |
 | `WECHAT_NIGHTLY_START_TIME` | `01:30` | Daily scheduled restart time for WeChat (HH:MM format) |

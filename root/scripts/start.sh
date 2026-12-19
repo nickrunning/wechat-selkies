@@ -17,7 +17,7 @@ fi
 
 # start QQ application in the background if exists and auto-start enabled
 if [ "$AUTO_START_QQ" = "true" ]; then
-    if [ -f /usr/bin/qq ]; then nohup /usr/bin/qq --no-sandbox > /dev/null 2>&1 & fi
+    if [ -f /usr/bin/qq ]; then nohup /scripts/qq/qq-start.sh > /dev/null 2>&1 & fi
 fi
 
 # start WeChat nightly schedule background daemon if enabled

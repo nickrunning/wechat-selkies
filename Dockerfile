@@ -115,6 +115,7 @@ ENV HOME=/config \
 RUN mkdir -p /etc/xdg/openbox /config && chown ubuntu:ubuntu /config && \
     usermod -d /config ubuntu && rm -rf /var/lib/apt/lists/*
 COPY root/ /
+RUN chown -R ubuntu:ubuntu /etc/service
 COPY root/defaults/autostart /etc/xdg/openbox/autostart
 VOLUME /config
 WORKDIR /config
