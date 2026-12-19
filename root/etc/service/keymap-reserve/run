@@ -1,0 +1,23 @@
+#!/bin/bash
+# Selkies releases Meta_R and Hyper_R on every keyboard reset, and a layout without them gets them bound to the spare
+# keycodes Selkies later lends to characters. QQ (Chromium on X11) keeps the keymap it read at startup, so a keycode
+# that held Meta_R when QQ started stays Alt there and every character lent to it later is dropped
+# (selkies-project/selkies#798). Both get a key of their own on the XKB modifier keys before QQ starts, which waits
+# for this in /scripts/qq/qq-launch.sh. Remove this service and that wait once Selkies no longer binds them.
+export DISPLAY="${DISPLAY:-:20}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
+until [ -f "${XDG_RUNTIME_DIR}/container-env" ]; do sleep 0.5; done
+# shellcheck disable=SC1091  # written by container-entrypoint.sh at startup
+. "${XDG_RUNTIME_DIR}/container-env"
+until timeout 2 xdpyinfo -display "${DISPLAY}" >/dev/null 2>&1; do sleep 0.5; done
+stray() {
+  xmodmap -pke | awk '$1 == "keycode" && $2 != 205 && $2 != 207 && / (Meta_R|Hyper_R)( |$)/ { print $2 }'
+}
+xmodmap -e "keycode 205 = Meta_R Meta_L" -e "keycode 207 = Hyper_R Hyper_L"
+# Selkies may have bound them already, or bind them while it starts.
+for _ in 1 2 3; do
+  for code in $(stray); do xmodmap -e "keycode $code ="; done
+  sleep 2
+done
+echo "[keymap-reserve] Meta_R and Hyper_R pinned: $(xmodmap -pke | awk '$2 == 205 || $2 == 207 { printf "%s=%s ", $2, $4 }')"
+exec sleep infinity
