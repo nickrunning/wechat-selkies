@@ -84,6 +84,7 @@ RUN if [ "$INSTALL_QQ" = "true" ]; then \
         echo "🔧 Installing QQ..." && \
         (dpkg -i qq.deb || (apt-get update && apt-get install -f -y && dpkg -i qq.deb)) && \
         rm -f qq.deb && \
+        ln -sf /scripts/qq/qq-launch.sh /usr/bin/qq && \
         echo "✅ QQ installation completed for $QQ_ARCH"; \
     else \
         echo "⏭️ Skipping QQ installation (INSTALL_QQ=$INSTALL_QQ)"; \
@@ -115,6 +116,7 @@ ENV HOME=/config \
 RUN mkdir -p /etc/xdg/openbox /config && chown ubuntu:ubuntu /config && \
     usermod -d /config ubuntu && rm -rf /var/lib/apt/lists/*
 COPY root/ /
+RUN chown -R ubuntu:ubuntu /etc/service
 COPY root/defaults/autostart /etc/xdg/openbox/autostart
 VOLUME /config
 WORKDIR /config
