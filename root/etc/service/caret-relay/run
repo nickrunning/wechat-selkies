@@ -1,0 +1,10 @@
+#!/bin/bash
+# Selkies ignores caret moves reported by an unfocused descendant of the focused editable (selkies-project/selkies#797).
+# Remove this service once that is fixed upstream.
+export DISPLAY="${DISPLAY:-:20}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
+until [ -f "${XDG_RUNTIME_DIR}/container-env" ]; do sleep 0.5; done
+# shellcheck disable=SC1091  # written by container-entrypoint.sh at startup
+. "${XDG_RUNTIME_DIR}/container-env"
+[ "${SELKIES_ATSPI_CARET:-false}" = "true" ] || exec sleep infinity
+exec python3 /usr/local/lib/caret-relay.py

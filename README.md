@@ -207,6 +207,7 @@ curl -kfsS -u abc https://localhost:3001/api/pelorus/desktop
 | `PASSWORD` | - | 桌面和 API 的访问密码 |
 | `AUTO_START_WECHAT` | `true` | 是否自动启动微信客户端 |
 | `AUTO_START_QQ` | `false` | 是否自动启动 QQ 客户端 |
+| `SELKIES_ATSPI_CARET` | `false` | 本机输入法候选框跟随远程光标。启用后 QQ 以 `--force-renderer-accessibility` 启动（否则不上报光标，会增加一些 CPU 占用），并运行 `caret-relay` 辅助服务，补发 QQ 聊天框内子节点的光标移动；Selkies 修复 [#797](https://github.com/selkies-project/selkies/issues/797) 后可移除该服务 |
 | `ENABLE_WECHAT_NIGHTLY_RESTART` | `false` | 是否启用凌晨定时停止与自动重启微信 |
 | `WECHAT_NIGHTLY_STOP_TIME` | `23:30` | 每日自动关闭微信的时刻（HH:MM 格式） |
 | `WECHAT_NIGHTLY_START_TIME` | `01:30` | 每日自动重新启动微信的时刻（HH:MM 格式） |
