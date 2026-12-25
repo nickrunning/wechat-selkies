@@ -226,12 +226,36 @@ To use a password file, leave `PASSWORD` empty and set `SELKIES_BASIC_AUTH_PASSW
 
 ### Hardware Acceleration
 
+#### Linux (`/dev/dri`)
+
 If your host has `/dev/dri`, add the following mapping to the Compose service to enable GPU hardware acceleration.
 
 ```yaml
 devices:
   - /dev/dri:/dev/dri
 ```
+
+#### WSL2 (NVIDIA NVENC)
+
+WSL2 does not expose `/dev/dri` by default; instead, it exposes the Windows host driver through `/dev/dxg` and `/usr/lib/wsl`. Add the device and read-only mount below to your Compose service (**mount the full `/usr/lib/wsl` directory** — mounting only `/usr/lib/wsl/lib` omits `/usr/lib/wsl/drivers` and fails to load the driver):
+
+```yaml
+volumes:
+  - ./config:/config
+  - /usr/lib/wsl:/usr/lib/wsl:ro
+devices:
+  - /dev/dxg:/dev/dxg
+```
+
+For `docker run`:
+
+```bash
+--device /dev/dxg:/dev/dxg -v /usr/lib/wsl:/usr/lib/wsl:ro
+```
+
+When `/dev/dxg` and `/usr/lib/wsl/lib` are present, the container entrypoint automatically appends `/usr/lib/wsl/lib` to `LD_LIBRARY_PATH` and adds `/dev/dxg`'s group to the desktop session when needed.
+
+> **Limitations:** On WSL2 this currently wires up **NVIDIA NVENC** stream encoding only, and requires upstream fix [selkies-project/selkies#875](https://github.com/selkies-project/selkies/pull/875) to land in the base image before NVENC can initialize. AMD/Intel D3D12 VA-API encoding, X11 glamor/DRI3 rendering acceleration, and the stats panel's `gpu_present()` check depend on upstream `selkies-project/selkies`.
 
 ## Directory Structure
 

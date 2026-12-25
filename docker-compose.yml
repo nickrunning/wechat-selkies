@@ -11,9 +11,12 @@ services:
     hostname: ${WECHAT_HOSTNAME:-}
     volumes:
       - ./config:/config
-    # Optional GPU acceleration
+      # Optional WSL2 GPU acceleration (NVIDIA NVENC; pair with /dev/dxg below)
+      # - /usr/lib/wsl:/usr/lib/wsl:ro
+    # Optional GPU acceleration (Linux /dev/dri, or WSL2 /dev/dxg for NVIDIA NVENC)
     # devices:
     #   - /dev/dri:/dev/dri
+    #   - /dev/dxg:/dev/dxg
     ports:
       - "${HTTP_PORT:-3000}:${SELKIES_PORT:-${CUSTOM_PORT:-3000}}"       # http port
       - "${HTTPS_PORT:-3001}:${SELKIES_HTTPS_PORT:-${CUSTOM_HTTPS_PORT:-3001}}"      # https port

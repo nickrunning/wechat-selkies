@@ -63,7 +63,7 @@ if (( EUID == 0 )); then
             session_groups+=" $extra_gid"
         fi
     done
-    for device in /dev/dri/card* /dev/dri/renderD*; do
+    for device in /dev/dri/card* /dev/dri/renderD* /dev/dxg; do
         [[ -c $device ]] || continue
         device_gid=$(stat -c %g "$device")
         if [[ $device_gid != 0 && " $session_groups " != *" $device_gid "* ]]; then
@@ -133,4 +133,15 @@ if [[ -f $rc && ! -L $rc && -w $rc ]] && grep -zEq "$wechat_default" "$rc"; then
 fi
 /scripts/refresh-menu.sh
 MIGRATE
+# WSL2 exposes GPU drivers under /usr/lib/wsl/lib via /dev/dxg instead of /dev/dri.
+# Append rather than prepend so host WSL libraries do not shadow image libraries.
+if [[ -c /dev/dxg && -d /usr/lib/wsl/lib ]]; then
+    if [[ ! -d /usr/lib/wsl/drivers ]]; then
+        echo "wechat-selkies: /usr/lib/wsl/drivers is missing; mount /usr/lib/wsl:/usr/lib/wsl:ro for WSL2 GPU access." >&2
+    fi
+    if [[ ":${LD_LIBRARY_PATH:-}:" != *":/usr/lib/wsl/lib:"* ]]; then
+        export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+${LD_LIBRARY_PATH}:}/usr/lib/wsl/lib"
+    fi
+fi
+
 exec "${session[@]}" /etc/container-entrypoint.sh "$@"
