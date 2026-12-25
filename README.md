@@ -228,12 +228,36 @@ curl -kfsS -u abc https://localhost:3001/api/pelorus/desktop
 
 ### 硬件加速
 
+#### Linux（`/dev/dri`）
+
 如果宿主机有 `/dev/dri` 且需要 GPU 硬件加速，可在 Compose 服务下启用以下设备映射。
 
 ```yaml
 devices:
   - /dev/dri:/dev/dri
 ```
+
+#### WSL2（NVIDIA NVENC）
+
+WSL2 默认不提供 `/dev/dri`，而是通过 `/dev/dxg` 和 `/usr/lib/wsl` 暴露 Windows 宿主机驱动。在 Compose 服务下映射以下设备和只读目录即可（**必须挂载完整的 `/usr/lib/wsl`**，仅挂载 `/usr/lib/wsl/lib` 会缺少 `/usr/lib/wsl/drivers` 导致驱动无法加载）：
+
+```yaml
+volumes:
+  - ./config:/config
+  - /usr/lib/wsl:/usr/lib/wsl:ro
+devices:
+  - /dev/dxg:/dev/dxg
+```
+
+`docker run` 对应参数：
+
+```bash
+--device /dev/dxg:/dev/dxg -v /usr/lib/wsl:/usr/lib/wsl:ro
+```
+
+容器启动入口检测到 `/dev/dxg` 和 `/usr/lib/wsl/lib` 后，会自动将 `/usr/lib/wsl/lib` 追加到 `LD_LIBRARY_PATH`，并在需要时将 `/dev/dxg` 所在组加入桌面会话。
+
+> **限制说明：** 当前在 WSL2 上仅针对 **NVIDIA NVENC** 视频流硬件编码提供配置与运行库接线，且依赖上游修复 [selkies-project/selkies#875](https://github.com/selkies-project/selkies/pull/875) 进入基础镜像后才能真正启用 NVENC；AMD/Intel 的 D3D12 VA-API 编码、X11 glamor/DRI3 渲染加速以及监控面板中的 GPU 存在状态检测（`gpu_present()`）仍受限于上游 `selkies-project/selkies`。
 
 ## 目录结构
 
